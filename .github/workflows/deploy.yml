@@ -1,0 +1,112 @@
+name: Deploy datastar.gridsixty.com
+
+# Started by hand; pushing to main does not deploy.
+# This repository is public and the deploy job runs on our own server.
+# Never add a pull_request trigger to a workflow that uses the self-hosted runner.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-gridsixty-datastar
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' # manual runs can pick any branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      # /healthz reports this commit
+      - name: Publish the MVC app
+        run: dotnet publish CSharp/Mvc/Mvc.csproj -c Release -o publish -p:SourceRevisionId="$GITHUB_SHA"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: publish
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    needs: build
+    runs-on: [self-hosted, windows, iis-deploy]
+    timeout-minutes: 10
+    env:
+      SITE: gridsixty-datastar # IIS site and folder name under C:\Sites
+    steps:
+      - name: Check the server can run the app
+        shell: powershell
+        run: |
+          if (-not (Test-Path "$env:ProgramFiles\dotnet\shared\Microsoft.AspNetCore.App\10.*") -or
+              -not (Test-Path "$env:ProgramFiles\IIS\Asp.Net Core Module\V2\aspnetcorev2.dll")) {
+            throw 'Install the .NET 10 Hosting Bundle on this server first.'
+          }
+
+      - name: Clear files from earlier runs
+        shell: powershell
+        run: if (Test-Path site) { Remove-Item site -Recurse -Force }
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+          path: site
+
+      - name: Copy release and switch IIS
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $site = $env:SITE
+          # Run 12, attempt 1 becomes 1201, so a re-run gets its own folder
+          $release = '{0}-{1}{2:D2}' -f $env:GITHUB_SHA.Substring(0, 7), $env:GITHUB_RUN_NUMBER, [int]$env:GITHUB_RUN_ATTEMPT
+          $dest = "C:\Sites\$site\releases\$release"
+          New-Item -ItemType Directory -Path $dest | Out-Null
+          Copy-Item -Path site\* -Destination $dest -Recurse
+
+          Remove-Item "C:\Deploy\results\$site.txt" -ErrorAction SilentlyContinue
+          Set-Content -Path "C:\Deploy\requests\$site.txt" -Value $release
+
+          $result = $null
+          foreach ($i in 1..120) {
+            # Re-start the task periodically in case another deploy was running and ignored the first start
+            if ($i % 5 -eq 1) { schtasks /run /tn '\Deploy\Deploy-site' | Out-Null }
+            Start-Sleep -Seconds 2
+            if (Test-Path "C:\Deploy\results\$site.txt") {
+              $result = "$(Get-Content "C:\Deploy\results\$site.txt" -Raw)".Trim()
+              if ($result.StartsWith("$release|")) { break }
+              $result = $null
+            }
+          }
+          if (-not $result) { throw 'Timed out waiting for the deploy result' }
+          Write-Host $result
+          if ($result -notmatch '^[^|]+\|OK\|') { throw "Deploy failed: $result" }
+
+  # The server can report OK while the domain is still served from somewhere else
+  verify:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      URL: https://datastar.gridsixty.com
+    steps:
+      - name: Check the live site is running this commit
+        run: |
+          for i in {1..12}; do
+            live=$(curl -fsS --max-time 10 "$URL/healthz" | tr -d '\r\n') || true
+            if [ "$live" = "$GITHUB_SHA" ] && curl -fsS --max-time 10 -o /dev/null "$URL/Home/ActiveSearch"; then
+              echo "$URL is running $GITHUB_SHA"
+              exit 0
+            fi
+            echo "Not live yet (check $i of 12)"
+            sleep 5
+          done
+          echo "::error::$URL is not running this commit. Check Cloudflare DNS and the site's bindings, folder and app pool in IIS."
+          exit 1

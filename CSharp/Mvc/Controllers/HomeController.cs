@@ -122,7 +122,7 @@ public class HomeController : Controller
                 <input
                     type=""text""
                     data-bind:first-name
-                    value=""{_currentContact.FirstName}""
+                    value=""{Encode(_currentContact.FirstName)}""
                     data-attr:disabled=""$_fetching""
                     style=""padding: 0.5rem; border: 1px solid #ccc; border-radius: 4px;""
                 >
@@ -132,7 +132,7 @@ public class HomeController : Controller
                 <input
                     type=""text""
                     data-bind:last-name
-                    value=""{_currentContact.LastName}""
+                    value=""{Encode(_currentContact.LastName)}""
                     data-attr:disabled=""$_fetching""
                     style=""padding: 0.5rem; border: 1px solid #ccc; border-radius: 4px;""
                 >
@@ -142,7 +142,7 @@ public class HomeController : Controller
                 <input
                     type=""email""
                     data-bind:email
-                    value=""{_currentContact.Email}""
+                    value=""{Encode(_currentContact.Email)}""
                     data-attr:disabled=""$_fetching""
                     style=""padding: 0.5rem; border: 1px solid #ccc; border-radius: 4px;""
                 >
@@ -211,9 +211,9 @@ public class HomeController : Controller
         // Return to display view
         var displayHtml = $@"
         <div id=""demo"">
-            <p>First Name: <span id=""display-first-name"">{_currentContact.FirstName}</span></p>
-            <p>Last Name: <span id=""display-last-name"">{_currentContact.LastName}</span></p>
-            <p>Email: <span id=""display-email"">{_currentContact.Email}</span></p>
+            <p>First Name: <span id=""display-first-name"">{Encode(_currentContact.FirstName)}</span></p>
+            <p>Last Name: <span id=""display-last-name"">{Encode(_currentContact.LastName)}</span></p>
+            <p>Email: <span id=""display-email"">{Encode(_currentContact.Email)}</span></p>
             <div role=""group"">
                 <button
                     class=""button info""
@@ -244,9 +244,9 @@ public class HomeController : Controller
         // Return to display view
         var displayHtml = $@"
         <div id=""demo"">
-            <p>First Name: <span id=""display-first-name"">{_currentContact.FirstName}</span></p>
-            <p>Last Name: <span id=""display-last-name"">{_currentContact.LastName}</span></p>
-            <p>Email: <span id=""display-email"">{_currentContact.Email}</span></p>
+            <p>First Name: <span id=""display-first-name"">{Encode(_currentContact.FirstName)}</span></p>
+            <p>Last Name: <span id=""display-last-name"">{Encode(_currentContact.LastName)}</span></p>
+            <p>Email: <span id=""display-email"">{Encode(_currentContact.Email)}</span></p>
             <div role=""group"">
                 <button
                     class=""button info""
@@ -281,9 +281,9 @@ public class HomeController : Controller
         // Return to display view
         var displayHtml = $@"
         <div id=""demo"">
-            <p>First Name: <span id=""display-first-name"">{_currentContact.FirstName}</span></p>
-            <p>Last Name: <span id=""display-last-name"">{_currentContact.LastName}</span></p>
-            <p>Email: <span id=""display-email"">{_currentContact.Email}</span></p>
+            <p>First Name: <span id=""display-first-name"">{Encode(_currentContact.FirstName)}</span></p>
+            <p>Last Name: <span id=""display-last-name"">{Encode(_currentContact.LastName)}</span></p>
+            <p>Email: <span id=""display-email"">{Encode(_currentContact.Email)}</span></p>
             <div role=""group"">
                 <button
                     class=""button info""
@@ -306,6 +306,9 @@ public class HomeController : Controller
 
         await SseHelper.SendServerSentEventAsync(Response, displayHtml, "#demo");
     }
+
+    // Visitors' text is shown to other visitors, so it must be escaped before it goes into HTML
+    private static string Encode(string value) => System.Net.WebUtility.HtmlEncode(value);
 
     private static string SanitizeInput(string input)
     {
@@ -501,14 +504,14 @@ public class HomeController : Controller
                             <input 
                                 type=""text"" 
                                 data-bind:name{i}
-                                value=""{contact.FirstName} {contact.LastName}""
+                                value=""{Encode(contact.FirstName)} {Encode(contact.LastName)}""
                             >
                         </td>
                         <td>
                             <input 
                                 type=""email"" 
                                 data-bind:email{i}
-                                value=""{contact.Email}""
+                                value=""{Encode(contact.Email)}""
                             >
                         </td>
                         <td>
@@ -534,8 +537,8 @@ public class HomeController : Controller
                 // View mode row
                 rows.AppendLine($@"
                     <tr id=""contact-{i}"">
-                        <td>{contact.FirstName} {contact.LastName}</td>
-                        <td>{contact.Email}</td>
+                        <td>{Encode(contact.FirstName)} {Encode(contact.LastName)}</td>
+                        <td>{Encode(contact.Email)}</td>
                         <td>
                             <button 
                                 class=""button info""
@@ -652,7 +655,7 @@ public class HomeController : Controller
         if (filteredNotes.Count == 0)
         {
             notesListHtml += "<div class=\"note-item\">";
-            notesListHtml += $"<p>No notes found matching \"{query}\"</p>";
+            notesListHtml += $"<p>No notes found matching \"{Encode(query)}\"</p>";
             notesListHtml += "</div>";
         }
         else
