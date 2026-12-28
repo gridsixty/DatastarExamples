@@ -404,3 +404,6 @@ FodyWeavers.xsd
 *.iws
 *.iml
 *.ipr
+
+# Editor cache files
+*.lscache
