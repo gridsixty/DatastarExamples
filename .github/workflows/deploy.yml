@@ -1,9 +1,14 @@
 name: Deploy datastar.gridsixty.com
 
-# Started by hand; pushing to main does not deploy.
+# Pushing a change to the MVC app or this file deploys it. It can also be started by hand.
 # This repository is public and the deploy job runs on our own server.
 # Never add a pull_request trigger to a workflow that uses the self-hosted runner.
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'CSharp/Mvc/**'
+      - '.github/workflows/deploy.yml'
   workflow_dispatch:
 
 permissions:
